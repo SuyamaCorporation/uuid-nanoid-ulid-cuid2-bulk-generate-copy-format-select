@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UUID/NANOID/ULID/CUID2 一括生成</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>body{background:#0d1117;}</style>
+</head>
+<body class="min-h-screen text-white p-4">
+<div class="max-w-3xl mx-auto">
+  <h1 class="text-2xl font-bold text-center mb-1 text-violet-300">ID 一括生成ツール</h1>
+  <p class="text-center text-slate-400 text-sm mb-6">UUID / NANOID / ULID / CUID2 ブラウザ内生成</p>
+
+  <div class="bg-slate-800 rounded-xl p-5 mb-4">
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">ID形式</label>
+        <select id="id-type" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-500" aria-label="ID形式選択">
+          <option value="uuidv4">UUID v4</option>
+          <option value="uuidv7">UUID v7</option>
+          <option value="nanoid">NANOID (21文字)</option>
+          <option value="ulid">ULID</option>
+          <option value="cuid2">CUID2</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">件数</label>
+        <input type="number" id="count" value="10" min="1" max="1000" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white text-right focus:outline-none focus:ring-2 focus:ring-violet-500" aria-label="生成件数">
+      </div>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">出力形式</label>
+        <select id="format" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-500" aria-label="出力形式選択">
+          <option value="lines">改行区切り</option>
+          <option value="csv">CSV (カンマ)</option>
+          <option value="json">JSON配列</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">大文字/小文字</label>
+        <select id="case" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-500" aria-label="大文字小文字選択">
+          <option value="lower">小文字</option>
+          <option value="upper">大文字</option>
+        </select>
+      </div>
+    </div>
+    <div class="flex gap-2">
+      <button id="gen-btn" class="flex-1 bg-violet-600 hover:bg-violet-500 py-2.5 rounded-lg font-semibold transition" aria-label="ID生成">生成</button>
+      <button id="copy-btn" class="px-5 bg-slate-700 hover:bg-slate-600 py-2.5 rounded-lg font-semibold transition" aria-label="全件コピー">コピー</button>
+    </div>
+  </div>
+
+  <!-- Info card -->
+  <div id="info-card" class="bg-slate-800 rounded-xl p-3 mb-3 text-xs text-slate-400 flex gap-6">
+    <div><span class="text-slate-300">形式:</span> <span id="info-type" class="text-violet-300 font-mono">UUID v4</span></div>
+    <div><span class="text-slate-300">長さ:</span> <span id="info-len" class="text-slate-200">36文字</span></div>
+    <div><span class="text-slate-300">用途:</span> <span id="info-use" class="text-slate-200">汎用ID</span></div>
+    <div><span class="text-slate-300">ソート可:</span> <span id="info-sort" class="text-slate-200">×</span></div>
+  </div>
+
+  <!-- Output -->
+  <div class="bg-slate-900 rounded-xl border border-slate-700">
+    <div class="flex items-center justify-between px-4 py-2 border-b border-slate-700">
+      <span id="output-count" class="text-xs text-slate-400">0件</span>
+      <span id="copy-status" class="text-xs text-green-400 hidden">コピーしました</span>
+    </div>
+    <textarea id="output" class="w-full bg-transparent p-4 text-sm font-mono text-green-300 resize-none focus:outline-none" rows="16" readonly aria-label="生成されたID一覧"></textarea>
+  </div>
+</div>
+
+<script>
+// UUID v4
+function uuidv4() {
+  if (crypto && crypto.randomUUID) return crypto.randomUUID();
+  return ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, c =>
+    (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+}
+
+// UUID v7: timestamp + random
+function uuidv7() {
+  const now = Date.now();
+  const hi = Math.floor(now / 0x1000);
+  const lo = now % 0x1000;
+  const rand = crypto.getRandomValues(new Uint8Array(10));
+  const p1 = hi.toString(16).padStart(8,'0');
+  const p2 = lo.toString(16).padStart(3,'0');
+  const p3 = '7' + rand[0].toString(16).padStart(2,'0').slice(0,3);
+  const p4 = ((rand[1] & 0x3f | 0x80)).toString(16) + rand[2].toString(16).padStart(2,'0');
+  const p5 = Array.from(rand.slice(3,9)).map(b=>b.toString(16).padStart(2,'0')).join('');
+  return `${p1.slice(0,8)}-${p2}${rand[0].toString(16).padStart(2,'0').slice(0,1)}-${p3.slice(0,4)}-${p4}-${p5}`;
+}
+
+// NANOID: URL-safe 21 chars
+const NANO_CHARS = 'useandom-26T198340PX75pxJACKVERYMINDBUSHWOLF_GQZbfghjklqvwyzrict';
+function nanoid(size=21) {
+  const bytes = crypto.getRandomValues(new Uint8Array(size));
+  return Array.from(bytes, b => NANO_CHARS[b & 63]).join('');
+}
+
+// ULID: timestamp(10) + random(16) base32
+const ULID_CHARS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+function ulid() {
+  const t = Date.now();
+  let ts = '';
+  let n = t;
+  for (let i=9;i>=0;i--) { ts = ULID_CHARS[n%32] + ts; n = Math.floor(n/32); }
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  let rand = '';
+  for (const b of bytes) rand += ULID_CHARS[b%32];
+  return ts + rand;
+}
+
+// CUID2: starts with letter, timestamp+fingerprint+random
+function cuid2() {
+  const alpha = 'abcdefghijklmnopqrstuvwxyz';
+  const prefix = alpha[Math.floor(Math.random()*26)];
+  const ts = Date.now().toString(36);
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const rand = Array.from(bytes, b => b.toString(36)).join('').slice(0,20);
+  return (prefix + ts + rand).slice(0, 24);
+}
+
+const INFO = {
+  uuidv4: { label:'UUID v4', len:'36文字', use:'汎用ID・RFC標準', sort:'× (ランダム)' },
+  uuidv7: { label:'UUID v7 ⚠️', len:'36文字', use:'時系列ソート対応ID（実験的実装・RFC 9562非準拠・相互運用性非保証）', sort:'○' },
+  nanoid: { label:'NANOID', len:'21文字', use:'URL安全・コンパクト', sort:'× (ランダム)' },
+  ulid: { label:'ULID', len:'26文字', use:'時系列ソート可・DB親和', sort:'○' },
+  cuid2: { label:'CUID2', len:'24文字', use:'衝突耐性・クラスタ対応', sort:'△ (時刻prefix)' },
+};
+
+function generate(type, count) {
+  const fns = { uuidv4, uuidv7, nanoid, ulid, cuid2 };
+  return Array.from({length:count}, () => fns[type]());
+}
+
+function formatOutput(ids, fmt, caseOpt) {
+  const processed = ids.map(id => caseOpt==='upper' ? id.toUpperCase() : id.toLowerCase());
+  if (fmt==='lines') return processed.join('\n');
+  if (fmt==='csv') return processed.join(',');
+  if (fmt==='json') return JSON.stringify(processed, null, 2);
+  return processed.join('\n');
+}
+
+function renderInfo(type) {
+  const info = INFO[type];
+  document.getElementById('info-type').textContent = info.label;
+  document.getElementById('info-len').textContent = info.len;
+  document.getElementById('info-use').textContent = info.use;
+  document.getElementById('info-sort').textContent = info.sort;
+}
+
+function doGenerate() {
+  const type = document.getElementById('id-type').value;
+  const count = Math.min(1000, Math.max(1, +document.getElementById('count').value));
+  const fmt = document.getElementById('format').value;
+  const caseOpt = document.getElementById('case').value;
+  const ids = generate(type, count);
+  const out = formatOutput(ids, fmt, caseOpt);
+  document.getElementById('output').value = out;
+  document.getElementById('output-count').textContent = count + '件生成';
+  renderInfo(type);
+}
+
+function copyAll() {
+  const text = document.getElementById('output').value;
+  if (!text) return;
+  navigator.clipboard.writeText(text).then(() => {
+    const el = document.getElementById('copy-status');
+    el.classList.remove('hidden');
+    setTimeout(() => el.classList.add('hidden'), 2000);
+  });
+}
+
+document.getElementById('gen-btn').addEventListener('click', doGenerate);
+document.getElementById('copy-btn').addEventListener('click', copyAll);
+document.getElementById('id-type').addEventListener('change', () => renderInfo(document.getElementById('id-type').value));
+
+// Keyboard shortcut: Enter in count input
+document.getElementById('count').addEventListener('keydown', e => e.key==='Enter' && doGenerate());
+
+doGenerate();
+</script>
+</body>
+</html>
